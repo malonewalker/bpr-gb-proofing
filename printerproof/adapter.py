@@ -62,11 +62,11 @@ def printerproof_rows(r, brand):
     off = r["folios"].get("offset") or 2
     spine = max(0, off - 2)            # offset 3 = one spine panel in the file, offset 4 = dual cover, etc.
     body_pages = a["physical_pages"] - spine
-    div4 = body_pages % 4 == 0
-    if not div4:
-        E.append(row("Book", "Page count not divisible by 4 (after removing spine/extra cover panels)",
-                     "multiple of 4", f"{body_pages} ({a['physical_pages']} physical, {spine} panel(s))", prio="P1"))
-    cov("Page count divisible by 4", "PASS" if div4 else "FIX",
+    divisible_by_8 = body_pages % 8 == 0
+    if not divisible_by_8:
+        E.append(row("Book", "Page count not divisible by 8 (after removing spine/extra cover panels)",
+                     "multiple of 8", f"{body_pages} ({a['physical_pages']} physical, {spine} panel(s))", prio="P1"))
+    cov("Page count divisible by 8", "PASS" if divisible_by_8 else "FIX",
         f"{a['physical_pages']} physical pages, folio offset {off} => {spine} spine/cover panel(s), {body_pages} imposed pages")
     if a["duplicate_stamps"]:
         E.append(row("Book", "Pages share an InDesign stamp (assembled from more than one source?)",

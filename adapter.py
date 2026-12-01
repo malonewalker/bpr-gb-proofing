@@ -187,7 +187,7 @@ def check_assembly(inv):
     return {"physical_pages": len(inv),
             "max_stamp": max(stamps) if stamps else None,
             "duplicate_stamps": dup,
-            "divisible_by_4": len(inv) % 4 == 0}
+            "divisible_by_8": len(inv) % 8 == 0}
 
 
 # -------------------------------------------------------------------- content
@@ -666,7 +666,7 @@ def report(r):
     a = r["assembly"]
     print(f"  Assembly            : {a['physical_pages']} physical pages, "
           f"InDesign stamps to {a['max_stamp']}, "
-          f"{'divisible by 4' if a['divisible_by_4'] else 'NOT divisible by 4'}")
+          f"{'divisible by 8' if a['divisible_by_8'] else 'NOT divisible by 8'}")
     if a["duplicate_stamps"]:
         print(f"    !! pages sharing a stamp: {a['duplicate_stamps']}")
     f = r["folios"]
