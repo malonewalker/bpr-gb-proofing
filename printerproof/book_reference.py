@@ -38,7 +38,7 @@ def _read_table(path):
 
 
 def book_lookup_from_dataframe(frame):
-    """Extract the unique text after the first hyphen in the BBB Book column."""
+    """Return the unique book name in the BBB Book column."""
     if "Book" not in frame.columns:
         raise ValueError("BBB/reference input is missing the 'Book' column.")
     values = []
@@ -46,9 +46,8 @@ def book_lookup_from_dataframe(frame):
         value = _clean(raw)
         if not value:
             continue
-        lookup = value.split("-", 1)[1].strip() if "-" in value else value
-        if _key(lookup) not in {_key(existing) for existing in values}:
-            values.append(lookup)
+        if _key(value) not in {_key(existing) for existing in values}:
+            values.append(value)
     if not values:
         raise ValueError("BBB/reference input contains no usable Book value.")
     if len(values) != 1:

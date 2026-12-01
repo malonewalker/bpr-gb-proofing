@@ -13,10 +13,10 @@ from printerproof.book_reference import (
 
 
 class BookReferenceTests(unittest.TestCase):
-    def test_extracts_text_after_first_hyphen_from_bbb_book(self):
-        frame = pd.DataFrame({"Book": ["Fall 2026 - Cobb / Marietta"]})
+    def test_preserves_full_bbb_book_name(self):
+        frame = pd.DataFrame({"Book": ["  Winston-Salem  "], "Book Drop": ["2027 Spring"]})
 
-        self.assertEqual(book_lookup_from_dataframe(frame), "Cobb / Marietta")
+        self.assertEqual(book_lookup_from_dataframe(frame), "Winston-Salem")
 
     def test_matches_reference_case_insensitively(self):
         frame = pd.DataFrame([{
