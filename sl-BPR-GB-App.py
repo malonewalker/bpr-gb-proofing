@@ -146,9 +146,9 @@ def main():
     st.html("""
         <style>
         .st-key-reference_links a {
-            background-color: #a3b9ff;
+            background-color: #e8f1fc;
             border-color: #4169e1;
-            color: #102a72;
+            color: #3155cd;
             min-height: 2.125rem;
             padding: 0.25rem 0.625rem;
             border-radius: 0.375rem;
@@ -161,9 +161,9 @@ def main():
             font-weight: inherit;
         }
         .st-key-reference_links a:hover {
-            background-color: #8daaff;
+            background-color: #dceafa;
             border-color: #3155cd;
-            color: #102a72;
+            color: #3155cd;
         }
         .st-key-reference_links a:focus-visible {
             outline: 2px solid #3155cd;
