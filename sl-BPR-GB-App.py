@@ -146,9 +146,9 @@ def main():
     st.html("""
         <style>
         .st-key-reference_links a {
-            background-color: #e8f1fc;
-            border-color: #b4cce9;
-            color: #142d52;
+            background-color: #dce7fb;
+            border-color: #98b1e4;
+            color: #142962;
             min-height: 2.125rem;
             padding: 0.25rem 0.625rem;
             border-radius: 0.375rem;
@@ -161,12 +161,12 @@ def main():
             font-weight: inherit;
         }
         .st-key-reference_links a:hover {
-            background-color: #dceafa;
-            border-color: #83a9d6;
-            color: #142d52;
+            background-color: #d0dffc;
+            border-color: #7898da;
+            color: #142962;
         }
         .st-key-reference_links a:focus-visible {
-            outline: 2px solid #376ca8;
+            outline: 2px solid #345cba;
             outline-offset: 2px;
         }
         </style>
