@@ -24,6 +24,7 @@ import uuid
 
 from .spellcheck import bbox_text_blocks, check_pages
 from .book_reference import check_book_reference
+from .page_count import has_spine_page, interior_page_count
 
 import cv2
 import numpy as np
@@ -187,7 +188,7 @@ def check_folios(inv):
             "unnumbered": [r["pdf"] for r in inv if r["folio"] is None]}
 
 
-def check_assembly(inv):
+def check_assembly(inv, geo):
     seen = collections.defaultdict(list)
     for r in inv:
         if r["indb"] is not None:
@@ -197,7 +198,7 @@ def check_assembly(inv):
     return {"physical_pages": len(inv),
             "max_stamp": max(stamps) if stamps else None,
             "duplicate_stamps": dup,
-            "divisible_by_8": len(inv) % 8 == 0}
+            **interior_page_count(len(inv), int(has_spine_page(geo)))}
 
 
 # -------------------------------------------------------------------- content
@@ -649,7 +650,7 @@ def run(pdf, outdir, skip_qr=False, spell_words=None, book_reference_data=None, 
 
     r = {
         "pdf": name, "pages": n, "edition": edition, "cover_metro": metro,
-        "assembly": check_assembly(inv),
+        "assembly": check_assembly(inv, geo),
         "folios": check_folios(inv),
         "inventory": inv,
         "categories": len(listing),
@@ -687,9 +688,10 @@ def report(r):
           f"{r['edition']}th Annual)")
     print("=" * W)
     a = r["assembly"]
-    print(f"  Assembly            : {a['physical_pages']} physical pages, "
-          f"InDesign stamps to {a['max_stamp']}, "
-          f"{'divisible by 8' if a['divisible_by_8'] else 'NOT divisible by 8'}")
+    print(f"  Assembly            : {a['physical_pages']} PDF pages, "
+          f"{a['cover_pages']} cover pages, {a['spine_pages']} spine pages, {a['interior_pages']} interior pages, "
+          f"{'divisible by 8' if a['divisible_by_8'] else 'NOT divisible by 8'}, "
+          f"InDesign stamps to {a['max_stamp']}")
     if a["duplicate_stamps"]:
         print(f"    !! pages sharing a stamp: {a['duplicate_stamps']}")
     f = r["folios"]

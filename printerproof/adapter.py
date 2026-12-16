@@ -26,9 +26,11 @@ from openpyxl.utils import get_column_letter
 
 if __package__:
     from .issue_guidance import BOOK_REFERENCE_ISSUES, add_issue_guidance, guidance_from_workbook
+    from .page_count import interior_page_count
     from .proofing_reference import download_workbook
 else:
     from issue_guidance import BOOK_REFERENCE_ISSUES, add_issue_guidance, guidance_from_workbook
+    from page_count import interior_page_count
     from proofing_reference import download_workbook
 
 COLS = ["Sheet", "Row", "Key", "Issue", "Expected", "Found", "Page", "Source", "Priority"]
@@ -68,15 +70,17 @@ def printerproof_rows(r, brand):
 
     # -- assembly
     a = r["assembly"]
-    off = r["folios"].get("offset") or 2
-    spine = max(0, off - 2)            # offset 3 = one spine panel in the file, offset 4 = dual cover, etc.
-    body_pages = a["physical_pages"] - spine
-    divisible_by_8 = body_pages % 8 == 0
-    if not divisible_by_8:
+    # Older results only recorded the folio offset, with two front pages before the interior.
+    spine_pages = a.get("spine_pages", int(r["folios"].get("offset") == 3))
+    count = interior_page_count(a["physical_pages"], spine_pages)
+    detail = (
+        f"{count['interior_pages']} interior pages ({a['physical_pages']} PDF pages, "
+        f"{count['cover_pages']} cover pages excluded, {spine_pages} spine pages excluded)"
+    )
+    if not count["divisible_by_8"]:
         E.append(row("Book", "Page count not divisible by 8",
-                     "multiple of 8", f"{body_pages} ({a['physical_pages']} physical, {spine} panel(s))", prio="P1"))
-    cov("Page count divisible by 8", "PASS" if divisible_by_8 else "FIX",
-        f"{a['physical_pages']} physical pages, folio offset {off} => {spine} spine/cover panel(s), {body_pages} imposed pages")
+                     "multiple of 8 interior pages", detail, prio="P1"))
+    cov("Page count divisible by 8", "PASS" if count["divisible_by_8"] else "FIX", detail)
     if a["duplicate_stamps"]:
         E.append(row("Book", "Possible duplicate page",
                      "", str(a["duplicate_stamps"]), prio="P3"))

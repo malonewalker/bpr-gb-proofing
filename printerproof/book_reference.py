@@ -18,6 +18,11 @@ BOOK_NAME_COLUMN = "BOOK NAME  (Front + Back Cover Name)"
 SUBHEADER_COLUMN = "BOOK SUB-HEADER"
 QR_COLUMN = "Back Cover QR Bitly"
 REQUIRED_COLUMNS = {BOOK_NAME_COLUMN, SUBHEADER_COLUMN, QR_COLUMN}
+EDITION_PREFIX = re.compile(
+    r"^(?:(?:spring|summer|fall|autumn|winter)\s+\d{4}|\d{4}\s+(?:spring|summer|fall|autumn|winter))"
+    r"\s*[-–—]\s*",
+    re.IGNORECASE,
+)
 
 
 def _clean(value):
@@ -79,7 +84,13 @@ def download_published_reference(url=REFERENCE_URL, timeout=30):
 
 
 def match_book_reference(frame, lookup):
-    matches = frame[frame[BOOK_NAME_COLUMN].map(_key) == _key(lookup)]
+    reference_names = frame[BOOK_NAME_COLUMN].map(_key)
+    lookup_key = _key(lookup)
+    matches = frame[reference_names == lookup_key]
+    if matches.empty:
+        book_key = EDITION_PREFIX.sub("", lookup_key)
+        if book_key and book_key != lookup_key:
+            matches = frame[reference_names == book_key]
     if matches.empty:
         raise ValueError(f"No published BPR reference row matches Book value {lookup!r}.")
 
