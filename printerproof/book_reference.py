@@ -8,6 +8,8 @@ from urllib.request import Request, urlopen
 
 import pandas as pd
 
+from .page_count import cover_page_numbers
+
 
 REFERENCE_URL = (
     "https://docs.google.com/spreadsheets/d/e/"
@@ -136,9 +138,9 @@ def _normalized_url(value):
     return urlunsplit((scheme, host, path, "", ""))
 
 
-def check_book_reference(layout_pages, qr_result, reference):
+def check_book_reference(layout_pages, qr_result, reference, *, spine_page=1):
     """Compare spine/front/back text and back-cover QR with the matched row."""
-    last_page = max(layout_pages) if layout_pages else None
+    front_page, back_page = cover_page_numbers(max(layout_pages, default=0), spine_page)
     book_name = reference["book_name"]
     subheader = reference["book_subheader"]
 
@@ -154,19 +156,28 @@ def check_book_reference(layout_pages, qr_result, reference):
             "page": page,
         })
 
-    text_check("Spine book name", book_name, 1)
-    text_check("Front cover book name", book_name, 2)
+    if spine_page is not None:
+        text_check("Spine book name", book_name, spine_page)
+    else:
+        checks.append({
+            "name": "Spine book name",
+            "status": "Not applicable",
+            "expected": book_name,
+            "found": "",
+            "page": None,
+        })
+    text_check("Front cover book name", book_name, front_page)
     if subheader:
-        text_check("Front cover book sub-header", subheader, 2)
+        text_check("Front cover book sub-header", subheader, front_page)
     else:
         checks.append({
             "name": "Front cover book sub-header",
             "status": "Not applicable",
             "expected": "(blank in published reference)",
             "found": "",
-            "page": 2,
+            "page": front_page,
         })
-    text_check("Back cover book name", book_name, last_page)
+    text_check("Back cover book name", book_name, back_page)
 
     expected_qr = reference["back_cover_qr_bitly"]
     if qr_result.get("skipped"):
@@ -175,7 +186,7 @@ def check_book_reference(layout_pages, qr_result, reference):
         decoded = [
             destination
             for destination, pages in qr_result.get("destinations", {}).items()
-            if last_page in [int(page) for page in pages]
+            if back_page in [int(page) for page in pages]
         ]
         qr_status = (
             "PASS"
@@ -187,7 +198,7 @@ def check_book_reference(layout_pages, qr_result, reference):
         "status": qr_status,
         "expected": expected_qr,
         "found": ", ".join(decoded),
-        "page": last_page,
+        "page": back_page,
     })
 
     return {

@@ -24,7 +24,7 @@ import uuid
 
 from .spellcheck import bbox_text_blocks, check_pages
 from .book_reference import check_book_reference
-from .page_count import has_spine_page, interior_page_count
+from .page_count import cover_page_numbers, interior_page_count, spine_page_number
 
 import cv2
 import numpy as np
@@ -61,6 +61,7 @@ CALL_LINE = re.compile(r'or call\s+(\d{3}[-–—]\d{3}[-–—]\d{4})\s+for ser
 QR_BLOCK = re.compile(r'Scan QR Code', re.I)
 QR_EDU = re.compile(r'Scan for\s+additional', re.I | re.S)
 QR_OTHER = re.compile(r'Scan for Free Access|scan the\s+QR code', re.I | re.S)
+QR_BACK_PAGES = re.compile(r'\bscan to (?:apply|find providers)\b', re.I)
 LISTING = re.compile(r'^\s*■?\s*(.+?)\s*(\d{3}-\d{3}-\d{4})\s*$', re.M)
 LEADER = re.compile(r'\s*[.]\s*(?:[.]\s*){2,}\s*(\d{1,3})(?=\s|$)')
 
@@ -195,10 +196,12 @@ def check_assembly(inv, geo):
             seen[r["indb"]].append(r["pdf"])
     dup = {k: v for k, v in seen.items() if len(v) > 1}
     stamps = [r["indb"] for r in inv if r["indb"] is not None]
+    spine_page = spine_page_number(geo)
     return {"physical_pages": len(inv),
             "max_stamp": max(stamps) if stamps else None,
             "duplicate_stamps": dup,
-            **interior_page_count(len(inv), int(has_spine_page(geo)))}
+            "spine_page": spine_page,
+            **interior_page_count(len(inv), int(spine_page is not None))}
 
 
 # -------------------------------------------------------------------- content
@@ -576,26 +579,32 @@ def _decode_tiles(img, det):
     return hits
 
 
-def check_qr(pdf, raw, workdir, verbose=True):
+def check_qr(pdf, raw, workdir, verbose=True, *, back_cover_page=None, expect_back_cover_qr=False):
     det = cv2.QRCodeDetector()
     found, per_page, rescued = {}, {}, []
     for i, t in raw.items():
         flat = re.sub(r'\s+', ' ', t)
         exp = len(QR_BLOCK.findall(flat)) + len(QR_EDU.findall(flat)) + len(QR_OTHER.findall(flat))
+        if back_cover_page is not None:
+            cover_caption = i in (back_cover_page - 1, back_cover_page) and QR_BACK_PAGES.search(flat)
+            required_cover_qr = i == back_cover_page and expect_back_cover_qr
+            if cover_caption or required_cover_qr:
+                exp = max(exp, 1)
         if exp == 0:
             continue
         pre = _tmp(workdir, f"qr{i}")
         sh(["pdftoppm", "-png", "-r", str(CONFIG["dpi_qr"]), "-f", str(i), "-l", str(i), pdf, pre])
         f = sorted(glob.glob(pre + "*.png"))
-        if not f:
-            continue
-        img = cv2.imread(f[0])
-        hits = _decode_full(img, det)
-        if len(hits) < exp:
-            more = _decode_tiles(img, det)
-            if more - hits:
-                rescued.append([i, sorted(more - hits)])
-            hits |= more
+        hits = set()
+        if f:
+            img = cv2.imread(f[0])
+            if img is not None:
+                hits = _decode_full(img, det)
+                if len(hits) < exp:
+                    more = _decode_tiles(img, det)
+                    if more - hits:
+                        rescued.append([i, sorted(more - hits)])
+                    hits |= more
         for x in f:
             os.remove(x)
         per_page[i] = {"expected": exp, "decoded": sorted(hits)}
@@ -671,9 +680,14 @@ def run(pdf, outdir, skip_qr=False, spell_words=None, book_reference_data=None, 
         "spellcheck_blocks": sum(len(blocks) for blocks in text_blocks.values()),
     }
     print("Decoding QR codes..." if not skip_qr else "Skipping QR pass")
-    r["qr"] = {"skipped": True} if skip_qr else check_qr(pdf, raw, workdir)
+    spine_page = r["assembly"]["spine_page"]
+    _, back_cover_page = cover_page_numbers(n, spine_page)
+    expect_back_cover_qr = bool(book_reference_data and book_reference_data.get("back_cover_qr_bitly"))
+    r["qr"] = {"skipped": True} if skip_qr else check_qr(
+        pdf, raw, workdir, back_cover_page=back_cover_page, expect_back_cover_qr=expect_back_cover_qr,
+    )
     if book_reference_data:
-        r["book_reference"] = check_book_reference(lay, r["qr"], book_reference_data)
+        r["book_reference"] = check_book_reference(lay, r["qr"], book_reference_data, spine_page=spine_page)
 
     with open(os.path.join(outdir, "results.json"), "w") as f:
         json.dump(r, f, indent=1)

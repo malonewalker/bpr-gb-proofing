@@ -28,6 +28,7 @@ class PageCountTests(unittest.TestCase):
         assembly = check_assembly([{"indb": None}] * len(geo), geo)
 
         self.assertEqual(assembly["physical_pages"], 133)
+        self.assertEqual(assembly["spine_page"], 1)
         self.assertEqual(assembly["spine_pages"], 1)
         self.assertEqual(assembly["interior_pages"], 128)
         errors, report = self.check_report(assembly, offset=None)

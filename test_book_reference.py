@@ -87,6 +87,38 @@ class BookReferenceTests(unittest.TestCase):
         self.assertEqual(statuses["Back cover book name"], "PASS")
         self.assertEqual(statuses["Back cover QR Bitly"], "PASS")
 
+    def test_book_without_spine_checks_the_first_page_as_the_front_cover(self):
+        reference = {
+            "lookup": "Cherokee County",
+            "source_url": "https://example.test/reference.xlsx",
+            "book_name": "Cherokee County",
+            "book_subheader": "Spring Edition",
+            "back_cover_qr_bitly": "https://bit.ly/example",
+        }
+        layout = {1: "Spring Edition\nCherokee County", 2: "Inside front", 3: "Cherokee County"}
+        qr = {"destinations": {"https://bit.ly/example": [3]}}
+
+        checks = check_book_reference(layout, qr, reference, spine_page=None)["checks"]
+
+        self.assertEqual([check["page"] for check in checks], [None, 1, 1, 3, 3])
+        self.assertEqual([check["status"] for check in checks], ["Not applicable", "PASS", "PASS", "PASS", "PASS"])
+
+    def test_spine_at_end_does_not_replace_the_back_cover(self):
+        reference = {
+            "lookup": "Cherokee County",
+            "source_url": "https://example.test/reference.xlsx",
+            "book_name": "Cherokee County",
+            "book_subheader": "",
+            "back_cover_qr_bitly": "https://bit.ly/example",
+        }
+        layout = {1: "Cherokee County", 2: "Interior", 3: "Cherokee County", 4: "Cherokee County spine"}
+        qr = {"destinations": {"https://bit.ly/example": [3]}}
+
+        checks = check_book_reference(layout, qr, reference, spine_page=4)["checks"]
+
+        self.assertEqual([check["page"] for check in checks], [4, 1, 1, 3, 3])
+        self.assertEqual(checks[-1]["status"], "PASS")
+
 
 if __name__ == "__main__":
     unittest.main()
