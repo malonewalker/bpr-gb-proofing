@@ -1,12 +1,54 @@
+from io import BytesIO
+from pathlib import Path
 import unittest
+from unittest.mock import patch
+
+from openpyxl import Workbook
 
 from printerproof.spellcheck import bbox_text_blocks, _dictionary, check_pages, load_allowlist
+
+
+def allowlist_workbook(entries):
+    workbook = Workbook()
+    workbook.active.title = "BPR"
+    workbook.active.append(["other-sheet-entry"])
+    sheet = workbook.create_sheet("Spellcheck allow list")
+    for entry in entries:
+        sheet.append([entry])
+    content = BytesIO()
+    workbook.save(content)
+    return content.getvalue()
+
+
+class PublishedAllowlistTests(unittest.TestCase):
+    def test_each_load_reads_current_entries_from_the_allowlist_tab(self):
+        first = allowlist_workbook(["OldTradeWord", "# ignored comment"])
+        second = allowlist_workbook(["NewTradeWord", None, "QNA-Brand"])
+        with patch("printerproof.proofing_reference.urlopen", side_effect=[BytesIO(first), BytesIO(second)]) as fetch:
+            self.assertIn("oldtradeword", load_allowlist())
+            updated = load_allowlist()
+
+        self.assertEqual(fetch.call_count, 2)
+        self.assertIn("newtradeword", updated)
+        self.assertIn("qna-brand", updated)
+        self.assertNotIn("oldtradeword", updated)
+        self.assertNotIn("other-sheet-entry", updated)
+
+    def test_download_failure_is_reported(self):
+        with patch("printerproof.proofing_reference.urlopen", side_effect=TimeoutError("timed out")):
+            with self.assertRaisesRegex(RuntimeError, "Could not load the published 'Spellcheck allow list' tab"):
+                load_allowlist()
 
 
 class SpellcheckTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dictionary = _dictionary()
+        path = Path(__file__).parent / "printerproof" / "spellcheck_allowlist.txt"
+        content = allowlist_workbook(path.read_text(encoding="utf-8").splitlines())
+        fetch = patch("printerproof.proofing_reference.urlopen", side_effect=lambda *args, **kwargs: BytesIO(content))
+        fetch.start()
+        cls.addClassCleanup(fetch.stop)
 
     def check(self, pages, allowlist=None, layout_pages=None):
         return {

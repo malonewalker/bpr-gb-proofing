@@ -15,6 +15,7 @@ Priority scheme is the one the team already uses: P1 blocks sign-off, P2 fix bef
 P3 confirm against source data, P4 informational.
 """
 import argparse
+from contextlib import closing
 import json
 import re
 
@@ -23,7 +24,15 @@ from openpyxl import load_workbook
 from openpyxl.styles import PatternFill, Font, Alignment
 from openpyxl.utils import get_column_letter
 
+if __package__:
+    from .issue_guidance import BOOK_REFERENCE_ISSUES, add_issue_guidance, guidance_from_workbook
+    from .proofing_reference import download_workbook
+else:
+    from issue_guidance import BOOK_REFERENCE_ISSUES, add_issue_guidance, guidance_from_workbook
+    from proofing_reference import download_workbook
+
 COLS = ["Sheet", "Row", "Key", "Issue", "Expected", "Found", "Page", "Source", "Priority"]
+GUIDANCE_COLS = ["Meaning", "Action"]
 FILL = {"P1": "FCE4D6", "P2": "FFF2CC", "P3": "DDEBF7", "P4": "E2EFDA",
         "FIX": "F8CBAD", "VERIFY": "FFE699", "PASS": "E2EFDA", "PASS (partial)": "E2EFDA",
         "NEEDS MANUAL CHECK": "FCE4D6", "Not applicable": "EEEEEE", "DID NOT RUN": "FCE4D6"}
@@ -64,12 +73,12 @@ def printerproof_rows(r, brand):
     body_pages = a["physical_pages"] - spine
     divisible_by_8 = body_pages % 8 == 0
     if not divisible_by_8:
-        E.append(row("Book", "Page count not divisible by 8 (after removing spine/extra cover panels)",
+        E.append(row("Book", "Page count not divisible by 8",
                      "multiple of 8", f"{body_pages} ({a['physical_pages']} physical, {spine} panel(s))", prio="P1"))
     cov("Page count divisible by 8", "PASS" if divisible_by_8 else "FIX",
         f"{a['physical_pages']} physical pages, folio offset {off} => {spine} spine/cover panel(s), {body_pages} imposed pages")
     if a["duplicate_stamps"]:
-        E.append(row("Book", "Pages share an InDesign stamp (assembled from more than one source?)",
+        E.append(row("Book", "Possible duplicate page",
                      "", str(a["duplicate_stamps"]), prio="P3"))
 
     # -- folios / page order
@@ -90,7 +99,7 @@ def printerproof_rows(r, brand):
     if toc and any(t["entries"] for t in toc.values()):
         for p, t in toc.items():
             for lab, num, actual in t["mismatched"]:
-                E.append(row(lab, "TOC page number does not match where the section starts",
+                E.append(row(lab, "TOC page number does not match section start",
                              actual, num, page=folio_of(r, int(p)), prio="P2", sheet=f"TOC (pdf p{p})"))
             resolved = t["correct"] + len(t["mismatched"])
             status = "FIX" if t["mismatched"] else ("PASS" if resolved == t["entries"] else "PASS (partial)")
@@ -117,7 +126,7 @@ def printerproof_rows(r, brand):
     ra = r["ratings"]
     if ra["checked"] or ra["unreadable"]:
         for p, hist, avg, printed in ra["mismatches"]:
-            E.append(row(f"PDF page {p}", "Printed rating matches neither rounded nor truncated star histogram",
+            E.append(row(f"PDF page {p}", "Star rating does not match review counts",
                          f"{avg} from {hist}", printed, page=folio_of(r, p), prio="P2"))
         cov("Rating recomputed from histogram (rounded or truncated)", "FIX" if ra["mismatches"] else "PASS",
             f"{ra['checked']} recomputed, {len(ra['mismatches'])} mismatches, {len(ra['unreadable'])} unread")
@@ -160,8 +169,8 @@ def printerproof_rows(r, brand):
     # -- licences
     li = r["licences"]
     if li["values_read"]:
-        for p, label in li["labels_without_value"]:
-            E.append(row(f"PDF page {p}", f"'{label}' prints with no licence number", "a number", "none",
+        for p, _ in li["labels_without_value"]:
+            E.append(row(f"PDF page {p}", "License may be missing", "a number", "none",
                          page=folio_of(r, p), prio="P2"))
         invalid_characters = li.get("invalid_characters", [])
         for p, value, characters in invalid_characters:
@@ -170,10 +179,10 @@ def printerproof_rows(r, brand):
                          page=folio_of(r, p), prio="P2"))
         for o in li["format_outliers"]:
             if isinstance(o[2], list):
-                E.append(row(o[0], f"Licence class rare in this book ({o[3]}) — check state/class",
+                E.append(row(o[0], "License number is unusual for this book",
                              "", ", ".join(o[2]), page=folio_of(r, o[1]), prio="P3"))
             else:
-                E.append(row(o[2], f"Licence length unusual for class {o[0]} — possible dropped digit",
+                E.append(row(o[2], "License length is unusual for this book",
                              f"{o[4]} digits (class majority)", f"{o[3]} digits", page=folio_of(r, o[1]), prio="P3"))
         cov("Licence labels paired with values; prohibited characters; format outliers",
             "FIX" if (li["labels_without_value"] or invalid_characters) else ("VERIFY" if li["format_outliers"] else "PASS"),
@@ -204,9 +213,10 @@ def printerproof_rows(r, brand):
         for check in book_ref.get("checks", []):
             if check["status"] == "FIX":
                 failed.append(check)
+                name = check["name"]
                 E.append(row(
-                    check["name"],
-                    f"Published book reference mismatch: {check['name']}",
+                    name,
+                    BOOK_REFERENCE_ISSUES.get(name, f"Published book reference mismatch: {name}"),
                     check["expected"],
                     check["found"],
                     page=folio_of(r, check["page"]) or f"pdf {check['page']}",
@@ -296,8 +306,14 @@ def app_rows(app_path, brand):
     return rows, passthrough
 
 
-def write(out, errors, coverage, passthrough, app_cov_line, spellcheck=None):
-    errors = pd.DataFrame(errors, columns=COLS)
+def write(out, errors, coverage, passthrough, app_cov_line, spellcheck=None, *, issue_guidance=None):
+    columns = COLS
+    spellcheck = spellcheck or []
+    if issue_guidance is not None:
+        columns = COLS[:6] + ["Reviewed"] + GUIDANCE_COLS + COLS[6:]
+        errors = add_issue_guidance(errors, issue_guidance)
+        spellcheck = add_issue_guidance(spellcheck, issue_guidance)
+    errors = pd.DataFrame(errors, columns=columns)
     order = {"P1": 0, "P2": 1, "P3": 2, "P4": 3}
     errors["_o"] = errors["Priority"].map(order).fillna(9)
     errors = errors.sort_values(["_o", "Source", "Page"], kind="mergesort").drop(columns="_o")
@@ -305,7 +321,7 @@ def write(out, errors, coverage, passthrough, app_cov_line, spellcheck=None):
     with pd.ExcelWriter(out, engine="openpyxl") as w:
         errors.to_excel(w, sheet_name="Errors", index=False)
         cov.to_excel(w, sheet_name="Coverage", index=False)
-        pd.DataFrame(spellcheck or [], columns=COLS).to_excel(
+        pd.DataFrame(spellcheck, columns=columns).to_excel(
             w, sheet_name="Spellcheck", index=False
         )
         for name, df in passthrough.items():
@@ -327,6 +343,8 @@ def write(out, errors, coverage, passthrough, app_cov_line, spellcheck=None):
         ("Key", "What the row is about: a company, a licence number, a word, or a PDF page."),
         ("Issue", "What was found, in plain words."),
         ("Expected / Found", "What it should be vs what the book prints, where that applies."),
+        *([("Meaning / Action", "Explanation and next steps from the published BPR issue key.")]
+          if issue_guidance is not None else []),
         ("Page", "Printed page number (the folio). 'pdf N' means an unnumbered page, counted from the front of the file."),
         ("Priority", "P1 blocks sign-off. P2 fix before print. P3 confirm against Salesforce or the source sheet. P4 informational, glance at it."),
         ("", ""),
@@ -344,13 +362,24 @@ def write(out, errors, coverage, passthrough, app_cov_line, spellcheck=None):
             c.fill = hdr; c.font = Font(bold=True, color="FFFFFF")
         for col in range(1, ws.max_column + 1):
             ws.column_dimensions[get_column_letter(col)].width = 18
+    priority_col = columns.index("Priority") + 1
+    if issue_guidance is not None:
+        for ws in (wb["Errors"], wb["Spellcheck"]):
+            for name, width in zip(GUIDANCE_COLS, (60, 70)):
+                col = columns.index(name) + 1
+                ws.column_dimensions[get_column_letter(col)].width = width
+                for rr in range(2, ws.max_row + 1):
+                    cell = ws.cell(rr, col)
+                    cell.alignment = Alignment(wrap_text=True, vertical="top")
+                    if isinstance(cell.value, str):
+                        cell.data_type = "s"
     ws = wb["Errors"]
     for col, wdt in {3: 44, 4: 58, 5: 22, 6: 22}.items():
         ws.column_dimensions[get_column_letter(col)].width = wdt
     for rr in range(2, ws.max_row + 1):
-        pr = ws.cell(rr, 9).value
+        pr = ws.cell(rr, priority_col).value
         if pr in FILL:
-            ws.cell(rr, 9).fill = PatternFill("solid", start_color=FILL[pr])
+            ws.cell(rr, priority_col).fill = PatternFill("solid", start_color=FILL[pr])
         for cc in (3, 4):
             ws.cell(rr, cc).alignment = Alignment(wrap_text=True, vertical="top")
     ws = wb["Coverage"]
@@ -361,19 +390,24 @@ def write(out, errors, coverage, passthrough, app_cov_line, spellcheck=None):
             ws.cell(rr, 2).fill = PatternFill("solid", start_color=FILL[stv])
         ws.cell(rr, 3).alignment = Alignment(wrap_text=True, vertical="top")
     ws = wb["Spellcheck"]
-    for col, wdt in {3: 30, 4: 62, 5: 30, 6: 75, 7: 30, 8: 30}.items():
+    page_col = columns.index("Page") + 1
+    source_col = columns.index("Source") + 1
+    for col, wdt in {3: 30, 4: 62, 5: 30, 6: 75, page_col: 30, source_col: 30}.items():
         ws.column_dimensions[get_column_letter(col)].width = wdt
     for rr in range(2, ws.max_row + 1):
-        pr = ws.cell(rr, 9).value
+        pr = ws.cell(rr, priority_col).value
         if pr in FILL:
-            ws.cell(rr, 9).fill = PatternFill("solid", start_color=FILL[pr])
-        for cc in (4, 5, 6, 7):
+            ws.cell(rr, priority_col).fill = PatternFill("solid", start_color=FILL[pr])
+        for cc in (4, 5, 6, page_col):
             ws.cell(rr, cc).alignment = Alignment(wrap_text=True, vertical="top")
     wb.save(out)
 
 
-def build(results_path, out_path, brand="BPR", app_workbook=None, app_note=""):
+def build(results_path, out_path, brand="BPR", app_workbook=None, app_note="", *, issue_guidance=None):
     """Library entry point used by the Streamlit app. Returns out_path."""
+    if brand == "BPR" and issue_guidance is None:
+        with closing(download_workbook()) as workbook:
+            issue_guidance = guidance_from_workbook(workbook)
     r = json.load(open(results_path))
     E, C = printerproof_rows(r, brand)
     spellcheck = r.get("spellcheck", [])
@@ -396,7 +430,7 @@ def build(results_path, out_path, brand="BPR", app_workbook=None, app_note=""):
         app_line = {"Check": f"{brand} proofing app (company presence/order, phone, licence vs Salesforce CSV)",
                     "Status": "FIX" if A else "PASS",
                     "Coverage / detail": app_note or f"{len(A)} findings from the app"}
-    write(out_path, A + E, C, P, app_line, spellcheck=spellcheck)
+    write(out_path, A + E, C, P, app_line, spellcheck=spellcheck, issue_guidance=issue_guidance)
     return out_path
 
 
@@ -416,5 +450,9 @@ if __name__ == "__main__":
         app_line = {"Check": f"{a.brand} proofing app (company presence/order, phone, licence vs Salesforce CSV)",
                     "Status": "FIX" if A else "PASS",
                     "Coverage / detail": a.app_note or f"{len(A)} findings from the app"}
-    write(a.out, A + E, C, P, app_line)
+    issue_guidance = None
+    if a.brand == "BPR":
+        with closing(download_workbook()) as workbook:
+            issue_guidance = guidance_from_workbook(workbook)
+    write(a.out, A + E, C, P, app_line, spellcheck=r.get("spellcheck"), issue_guidance=issue_guidance)
     print(f"{a.out}: {len(E)} printer-proof rows + {len(A)} app rows; {len(C)} coverage lines")

@@ -615,7 +615,7 @@ def check_qr(pdf, raw, workdir, verbose=True):
 
 
 # ----------------------------------------------------------------------- run
-def run(pdf, outdir, skip_qr=False, spell_words=None, book_reference_data=None):
+def run(pdf, outdir, skip_qr=False, spell_words=None, book_reference_data=None, *, project_allowlist=None):
     os.makedirs(outdir, exist_ok=True)
     workdir = os.path.join(outdir, "_work")
     os.makedirs(os.path.join(workdir, "tmp"), exist_ok=True)
@@ -666,7 +666,7 @@ def run(pdf, outdir, skip_qr=False, spell_words=None, book_reference_data=None):
         "tracking": check_tracking(geo),
         # Geometry-aware blocks preserve each column/design area's reading flow
         # and allow wrapped words to rejoin without mixing adjacent columns.
-        "spellcheck": check_pages(text_blocks, allowlist=spell_words),
+        "spellcheck": check_pages(text_blocks, allowlist=spell_words, project_allowlist=project_allowlist),
         "spellcheck_blocks": sum(len(blocks) for blocks in text_blocks.values()),
     }
     print("Decoding QR codes..." if not skip_qr else "Skipping QR pass")

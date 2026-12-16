@@ -6,10 +6,12 @@ text areas retain their own reading flow.
 
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
-from functools import lru_cache
+from contextlib import closing
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
+
+from .proofing_reference import download_workbook
 
 
 WORD_RE = re.compile(r"(?<![\w@])([A-Za-z]+(?:['’][A-Za-z]+)*)(?![\w@])")
@@ -24,6 +26,7 @@ ALLOWLIST = {
     "bitly", "guidebook", "guidebooks", "homeowner", "homeowners",
     "licensee", "licensees", "licensure", "qr", "salesforce", "utm", "utms",
 }
+ALLOWLIST_SHEET = "Spellcheck allow list"
 
 # BBB file columns whose words are known-good (company names, categories).
 REFERENCE_COLUMNS = ("Account Name", "PublishedName", "Category")
@@ -50,12 +53,23 @@ def _allowlist_words(entries):
     return words
 
 
-@lru_cache(maxsize=1)
+def allowlist_from_workbook(workbook):
+    sheet = workbook[ALLOWLIST_SHEET]
+    entries = _allowlist_words(
+        str(value)
+        for (value,) in sheet.iter_rows(max_col=1, values_only=True)
+        if value is not None
+    )
+    return frozenset(ALLOWLIST | entries)
+
+
 def load_allowlist():
-    """Load the maintained project allow-list alongside this module."""
-    path = Path(__file__).with_name("spellcheck_allowlist.txt")
-    entries = path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
-    return frozenset(_allowlist_words([*ALLOWLIST, *entries]))
+    """Fetch the published allowlist for a standalone spellcheck."""
+    try:
+        with closing(download_workbook()) as workbook:
+            return allowlist_from_workbook(workbook)
+    except Exception as exc:
+        raise RuntimeError(f"Could not load the published '{ALLOWLIST_SHEET}' tab: {exc}") from exc
 
 
 def reference_words(ref_path):
@@ -135,16 +149,17 @@ def _twin(word, count, seen, dictionary):
     return None
 
 
-def check_pages(pages, dictionary=None, allowlist=None, layout_pages=None, line_mode=False):
+def check_pages(pages, dictionary=None, allowlist=None, layout_pages=None, line_mode=False, *, project_allowlist=None):
     """Return one Cobb-style finding per distinct unknown word.
 
     pages      {pdf page number: text}, or {page: [geometry-aware text blocks]}
     allowlist  extra known-good words for this run, e.g. reference_words(bbb_file)
     layout_pages  matching layout-preserved text used to verify printed hyphens
     line_mode  check each extracted text line independently instead of flattening a page
+    project_allowlist  allowlist already loaded for the current proofing run
     """
     dictionary = dictionary or _dictionary()
-    allowed = set(load_allowlist())
+    allowed = set(load_allowlist() if project_allowlist is None else project_allowlist)
     allowed.update(_allowlist_words(allowlist or []))
 
     def known(word):

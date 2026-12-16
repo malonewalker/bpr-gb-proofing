@@ -116,16 +116,14 @@ def main():
         """
     )
 
-    st.header("Step 1 — Upload Inputs")
-
     col1, col2 = st.columns(2)
 
     with col1:
-        pdf_file = st.file_uploader("Book PDF", type=["pdf"], key="pdf_upload")
+        pdf_file = st.file_uploader("Upload guidebook PDF", type=["pdf"], key="pdf_upload")
 
     with col2:
         ref_file = st.file_uploader(
-            "BBB File",
+            "Upload data CSV",
             type=["xlsx", "xls", "csv", "txt"],
             key="ref_upload",
         )
@@ -144,6 +142,35 @@ def main():
 
     if not inputs_ready:
         st.caption("Upload both required files to enable the proofing run.")
+
+    st.html("""
+        <style>
+        .st-key-reference_links a {
+            background-color: #1765c1;
+            border-color: #1765c1;
+            color: white;
+        }
+        .st-key-reference_links a:hover {
+            background-color: #124f98;
+            border-color: #124f98;
+            color: white;
+        }
+        </style>
+    """)
+    with st.container(key="reference_links"):
+        spelling_column, title_column = st.columns(2)
+        spelling_column.link_button(
+            "Add words to spelling allow list",
+            "https://docs.google.com/spreadsheets/d/1cZoQbW-bRGkIR019VLe-e452KExOKuhuMDi5m378O7g/edit?gid=118587233#gid=118587233",
+            type="primary",
+            width="stretch",
+        )
+        title_column.link_button(
+            "Title/QR Reference File",
+            "https://docs.google.com/spreadsheets/d/1y5Ih5uL1S8b4r-XppYOrjb-cESjE4cocpot97tWDhnA/edit?gid=2019356984#gid=2019356984",
+            type="primary",
+            width="stretch",
+        )
 
     if run_button:
         run_combined_proofing_ui(pdf_file, ref_file)

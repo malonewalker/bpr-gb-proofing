@@ -250,7 +250,7 @@ def run_checks(primary: pd.DataFrame, bbb: pd.DataFrame) -> pd.DataFrame:
                         licenses_raw
                     ))
         else:
-            issue = "no BBB match by phone"
+            issue = "Phone Numbers Mismatch"
             add_note(row_notes_compare, issue)
             row_error_items.append((issue, "BBB record matching phone", phone))
 

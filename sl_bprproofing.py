@@ -820,12 +820,13 @@ def compare_orders_with_csv(target_xlsx_path: str, ref_excel_path: str):
         if row_idx:
             annotate_cell(ws_lsplit, row_idx, notes_col, "Missing from BBB")
 
+    order_mismatch_issue = "Company Order Not As Expected"
     for (row_idx, cat_disp, comp_disp, exp_pos, act_pos) in order_mismatch:
         annotate_cell(
             ws_lsplit,
             row_idx,
             notes_col,
-            f"Order is not as expected (Expected position: {exp_pos}; Found position: {act_pos})",
+            f"{order_mismatch_issue} (Expected position: {exp_pos}; Found position: {act_pos})",
         )
 
     new_errors: List[Dict[str, Any]] = []
@@ -880,7 +881,7 @@ def compare_orders_with_csv(target_xlsx_path: str, ref_excel_path: str):
             "Listings_Split",
             int(row_idx),
             key,
-            "order is not as expected",
+            order_mismatch_issue,
             exp_pos,
             act_pos,
             page=_page_at_row(int(row_idx)),
@@ -1185,7 +1186,7 @@ def run_bprproofing_from_paths(
                         annotate_cell(ws_lsplit, r, notes_col_list, note)
                         append_error(
                             errors, "Listings_Split", r, cat_key,
-                            "Category missing in TOC Review (Clean/Alias)",
+                            "Category missing in TOC Review",
                             "Present in TOC Review (Clean)", "Missing",
                             page=page_int
                         )
@@ -1196,7 +1197,7 @@ def run_bprproofing_from_paths(
                             annotate_cell(ws_lsplit, r, notes_col_list, note)
                             append_error(
                                 errors, "Listings_Split", r, cat_key,
-                                "Page mismatch vs TOC Review (Clean/Alias)",
+                                "Page mismatch vs TOC Review",
                                 str(expected_page), str(page_int),
                                 page=page_int
                             )
@@ -1303,11 +1304,12 @@ def run_bprproofing_from_paths(
                 except Exception:
                     front_num_int2 = None
 
-                note = f"[ERROR] No matching category in Listings_Split for Clean '{clean_label}'"
+                issue = "Category missing in PDF"
+                note = f"[ERROR] {issue} ({clean_label})"
                 annotate_cell(ws_tsplit, rr, notes_col_toc, note)
                 append_error(
                     errors, "TOC Review", rr, clean_label,
-                    "Category missing in Listings_Split",
+                    issue,
                     "Present in Listings_Split.Category", "Missing",
                     page=front_num_int2
                 )
