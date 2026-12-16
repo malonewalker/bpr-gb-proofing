@@ -146,30 +146,39 @@ def main():
     st.html("""
         <style>
         .st-key-reference_links a {
-            background-color: #1765c1;
-            border-color: #1765c1;
-            color: white;
+            background-color: #e8f1fc;
+            border-color: #b4cce9;
+            color: #204b7a;
+            min-height: 2.125rem;
+            padding: 0.25rem 0.625rem;
+            border-radius: 0.375rem;
+            font-size: 0.8125rem;
+            font-weight: 600;
+        }
+        .st-key-reference_links a p {
+            font-size: inherit;
         }
         .st-key-reference_links a:hover {
-            background-color: #124f98;
-            border-color: #124f98;
-            color: white;
+            background-color: #dceafa;
+            border-color: #83a9d6;
+            color: #204b7a;
+        }
+        .st-key-reference_links a:focus-visible {
+            outline: 2px solid #376ca8;
+            outline-offset: 2px;
         }
         </style>
     """)
-    with st.container(key="reference_links"):
-        spelling_column, title_column = st.columns(2)
-        spelling_column.link_button(
+    with st.container(key="reference_links", horizontal=True, gap="small"):
+        st.link_button(
             "Add words to spelling allow list",
             "https://docs.google.com/spreadsheets/d/1cZoQbW-bRGkIR019VLe-e452KExOKuhuMDi5m378O7g/edit?gid=118587233#gid=118587233",
-            type="primary",
-            width="stretch",
+            width="content",
         )
-        title_column.link_button(
+        st.link_button(
             "Title/QR Reference File",
             "https://docs.google.com/spreadsheets/d/1y5Ih5uL1S8b4r-XppYOrjb-cESjE4cocpot97tWDhnA/edit?gid=2019356984#gid=2019356984",
-            type="primary",
-            width="stretch",
+            width="content",
         )
 
     if run_button:
